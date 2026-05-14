@@ -956,6 +956,19 @@ pub fn dma_map_guest_memory(
     Ok(())
 }
 
+/// Tear down DMA mapping of the Dram guest memory from the vfio container
+pub fn dma_unmap_guest_memory(container: &VfioContainer, guest_memory: &GuestMemoryMmap) {
+    for region in guest_memory.iter() {
+        if region.region_type == GuestRegionType::Dram {
+            let iova = region.start_addr().0;
+            let size = region.size();
+            if let Err(ee) = container.vfio_dma_unmap(iova, size) {
+                error!("Failed to unmap DMA from guest memory: {ee}");
+            }
+        }
+    }
+}
+
 fn map_bar_mapping(
     container: &VfioContainer,
     device: &VfioDevice,
@@ -1281,6 +1294,23 @@ pub fn init_vfio_device(
             .unwrap();
     }
     Ok(vfio_device_bundle)
+}
+
+/// Performs cleanup of all VFIO device resources allocated by `init_vfio_device`
+pub fn deinit_vfio_device(container: &Arc<VfioContainer>, vm: &KvmVm, device: &VfioDeviceBundle) {
+    device.device.reset();
+
+    for hole in device.msix_state.bar_hole_infos.iter() {
+        vm.common.mmio_bus.remove(hole.gpa, hole.size).unwrap();
+    }
+
+    let mut resource_allocator_lock = vm.resource_allocator();
+    let resource_allocator = resource_allocator_lock.deref_mut();
+    deallocate_bars(resource_allocator, &device.bars);
+
+    for mapping in device.bar_mappings.iter() {
+        unmap_bar_mapping(container, vm, mapping);
+    }
 }
 
 #[cfg(test)]
