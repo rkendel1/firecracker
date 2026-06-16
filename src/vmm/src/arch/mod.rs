@@ -55,6 +55,12 @@ pub enum DeviceType {
     Rtc,
     /// Device Type: BootTimer.
     BootTimer,
+    // New variants must be appended at the end: `DeviceType` is serialized into snapshots with
+    // `bitcode`, which encodes enum variants positionally, so reordering would break older
+    // snapshots that encoded later variants.
+    /// Device Type: PL061 GPIO.
+    #[cfg(target_arch = "aarch64")]
+    GpioPl061,
 }
 
 /// Default page size for the guest OS.
